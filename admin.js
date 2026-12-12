@@ -1,7 +1,7 @@
 import { db, auth } from "./firebase-config.js";
 import { ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { buildTournament, rounds } from "./tournament.js";
+import { buildTournament, MAX_TEAMS } from "./tournament.js";
 
 const loginForm = document.querySelector("#login-form");
 const logoutButton = document.querySelector("#logout");
@@ -10,7 +10,7 @@ const matchesEl = document.querySelector("#admin-matches");
 let currentData = buildTournament();
 let signedIn = false;
 // Only this account can use the admin tab. It is the UID in your database rules.
-const ADMIN_UID = "UGyKbsE6z3WcPWP8vcEaRh7LfkR2";
+const ADMIN_UIDS = ["UGyKbsE6z3WcPWP8vcEaRh7LfkR2"];
 const adminOnly = document.querySelector("#admin-only");
 const teamsEl = document.querySelector("#admin-teams");
 let shownTeams = "";
@@ -29,7 +29,7 @@ loginForm.addEventListener("submit", async e => {
 logoutButton.addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, user => {
-  signedIn = user?.uid === ADMIN_UID;
+  signedIn = ADMIN_UIDS.includes(user?.uid);
   authStatus.textContent = !user ? "Not signed in"
     : signedIn ? `Signed in as ${user.email}` : "This account is not an administrator.";
   if (adminOnly) adminOnly.hidden = !signedIn;
@@ -43,13 +43,13 @@ onValue(ref(db, "tournament"), snap => {
   currentData = buildTournament(snap.val());
   renderAdmin();
   // Only redraw the team forms if teams changed, so typing isn't wiped.
-  if (JSON.stringify(currentData.teams) !== shownTeams) renderTeams();
+  if (JSON.stringify([currentData.order, currentData.teams]) !== shownTeams) renderTeams();
 }, err => {
   authStatus.textContent = "Database error: " + err.message;
 });
 
 function renderAdmin() {
-  matchesEl.innerHTML = rounds.flatMap(r => r.ids).map(id => {
+  matchesEl.innerHTML = currentData.rounds.flatMap(r => r.ids).filter(id => !currentData.matches[id].bye).map(id => {
     const m = currentData.matches[id];
     const ready = !!(m.teamA && m.teamB);
     const off = !signedIn || !ready ? "disabled" : "";
@@ -65,8 +65,11 @@ function renderAdmin() {
         <button data-save="${id}" ${off}>Save result</button>
       </div>
     </article>`;
-  }).join("");
+  }).join("") + `<p><button type="button" id="reset" class="secondary" ${signedIn ? "" : "disabled"}>Reset all results</button></p>`;
 
+  matchesEl.querySelector("#reset").addEventListener("click", () => {
+    if (confirm("Erase ALL match results? Teams will stay.")) save({ matches: {} }, "Results cleared.");
+  });
   matchesEl.querySelectorAll("[data-save]").forEach(button => {
     button.addEventListener("click", () => saveMatch(button.dataset.save));
   });
@@ -82,34 +85,72 @@ async function saveMatch(id) {
   if (Number(a) === Number(b)) return alert("A match cannot be saved as a tie.");
   if (winner !== (Number(a) > Number(b) ? m.teamA : m.teamB)) return alert("The selected winner must have the higher score.");
 
-  const updated = structuredClone(currentData);
-  Object.assign(updated.matches[id], { scoreA: Number(a), scoreB: Number(b), winner });
+  const matches = structuredClone(currentData.matches);
+  Object.assign(matches[id], { scoreA: Number(a), scoreB: Number(b), winner });
+  await save({ matches }, `${m.title} result saved.`);
+}
+
+// Saves the whole tournament, with whatever parts changed.
+async function save(changes, message) {
+  if (!signedIn) return alert("Please sign in first.");
+  const { teams, order, matches } = buildTournament({ ...currentData, ...changes });
   try {
-    await set(ref(db, "tournament"), { teams: updated.teams, matches: buildTournament(updated).matches, updatedAt: Date.now() });
-    alert(`${m.title} result saved.`);
+    await set(ref(db, "tournament"), { teams, order, matches, updatedAt: Date.now() });
+    alert(message);
   } catch (err) {
     alert("Could not save: " + err.message);
   }
 }
 
 function renderTeams() {
-  shownTeams = JSON.stringify(currentData.teams);
+  shownTeams = JSON.stringify([currentData.order, currentData.teams]);
   const off = signedIn ? "" : "disabled";
-  teamsEl.innerHTML = Object.entries(currentData.teams).map(([id, t]) => `
+  teamsEl.innerHTML = `
+    <form class="team-card team-form" id="add-team">
+      <label>New team name<input name="name" required ${off}></label>
+      <button type="submit" ${off}>Add team</button>
+    </form>` + currentData.order.map(id => { const t = currentData.teams[id]; return `
     <form class="team-card team-form" data-team="${esc(id)}">
       <label>Team name<input name="name" required value="${esc(t.name)}" ${off}></label>
       <label>Section<input name="school" value="${esc(t.school)}" ${off}></label>
       <label>Players (one per line)<textarea name="players" rows="5" ${off}>${esc(t.players.join("\n"))}</textarea></label>
       <label>Backup<input name="backup" value="${esc(t.backup)}" ${off}></label>
       <button type="submit" ${off}>Save team</button>
-    </form>`).join("");
+      <button type="button" class="secondary" data-remove ${off}>Remove team</button>
+    </form>`; }).join("");
 
-  teamsEl.querySelectorAll("form").forEach(form => form.addEventListener("submit", saveTeam));
+  teamsEl.querySelector("#add-team").addEventListener("submit", addTeam);
+  teamsEl.querySelectorAll("[data-team]").forEach(form => {
+    form.addEventListener("submit", saveTeam);
+    form.querySelector("[data-remove]").addEventListener("click", () => removeTeam(form.dataset.team));
+  });
+}
+
+const hasResults = () => Object.values(currentData.matches).some(m => m.winner && !m.bye);
+const warning = () => hasResults() ? " Matches that change opponents will lose their results." : "";
+
+async function addTeam(e) {
+  e.preventDefault();
+  const teamName = e.target.elements.name.value.trim();
+  if (!teamName) return alert("Enter a team name.");
+  if (currentData.order.length >= MAX_TEAMS) return alert(`The limit is ${MAX_TEAMS} teams.`);
+  if (hasResults() && !confirm("Add this team?" + warning())) return;
+  const id = "t" + Date.now().toString(36);
+  await save({
+    teams: { ...currentData.teams, [id]: { name: teamName, school: "", players: [], backup: "" } },
+    order: [...currentData.order, id]
+  }, `${teamName} added.`);
+}
+
+async function removeTeam(id) {
+  if (currentData.order.length <= 2) return alert("You need at least 2 teams.");
+  const teamName = currentData.teams[id].name;
+  if (!confirm(`Remove ${teamName}?` + warning())) return;
+  await save({ order: currentData.order.filter(t => t !== id) }, `${teamName} removed.`);
 }
 
 async function saveTeam(e) {
   e.preventDefault();
-  if (!signedIn) return alert("Please sign in first.");
   const form = e.target;
   const text = field => form.elements[field].value.trim();
   const team = {
@@ -119,10 +160,5 @@ async function saveTeam(e) {
     backup: text("backup")
   };
   if (!team.name) return alert("Enter a team name.");
-  try {
-    await set(ref(db, `tournament/teams/${form.dataset.team}`), team);
-    alert(`${team.name} saved.`);
-  } catch (err) {
-    alert("Could not save: " + err.message);
-  }
+  await save({ teams: { ...currentData.teams, [form.dataset.team]: team } }, `${team.name} saved.`);
 }
