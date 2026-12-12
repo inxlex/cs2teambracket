@@ -9,6 +9,9 @@ const authStatus = document.querySelector("#auth-status");
 const matchesEl = document.querySelector("#admin-matches");
 let currentData = buildTournament();
 let signedIn = false;
+// Only this account can use the admin tab. It is the UID in your database rules.
+const ADMIN_UID = "UGyKbsE6z3WcPWP8vcEaRh7LfkR2";
+const adminOnly = document.querySelector("#admin-only");
 const teamsEl = document.querySelector("#admin-teams");
 let shownTeams = "";
 
@@ -26,8 +29,10 @@ loginForm.addEventListener("submit", async e => {
 logoutButton.addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, user => {
-  signedIn = !!user;
-  authStatus.textContent = user ? `Signed in as ${user.email}` : "Not signed in";
+  signedIn = user?.uid === ADMIN_UID;
+  authStatus.textContent = !user ? "Not signed in"
+    : signedIn ? `Signed in as ${user.email}` : "This account is not an administrator.";
+  if (adminOnly) adminOnly.hidden = !signedIn;
   logoutButton.hidden = !user;
   loginForm.hidden = !!user;
   renderAdmin();
