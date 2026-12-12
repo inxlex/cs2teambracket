@@ -3,18 +3,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/fireba
 import { getDatabase } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 
-
 const firebaseConfig = {
   apiKey: "AIzaSyDaqnVrXUJPZxpcaJC012Ke8fJ4y4sgwCE",
   authDomain: "mfnhs-scoreboard.firebaseapp.com",
+  databaseURL: "https://mfnhs-scoreboard-default-rtdb.asia-southeast1.firebasedatabase.app/",
   projectId: "mfnhs-scoreboard",
   storageBucket: "mfnhs-scoreboard.firebasestorage.app",
   messagingSenderId: "880017762816",
   appId: "1:880017762816:web:e0b300513769dfcdbb86e5"
 };
-
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
 
 const app = initializeApp(firebaseConfig);
 export const db = getDatabase(app);
