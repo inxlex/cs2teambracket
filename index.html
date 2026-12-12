@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS2 Tournament Scoreboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">COUNTER-STRIKE 2 • TOURNAMENT</p>
+      <h1>MFNHS CS2 TOURNAMENT</h1>
+      <p class="sub">Official match results • Defuse mode</p>
+    </div>
+    <span class="live"><i></i> LIVE</span>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="section-head">
+        <h2>Tournament Bracket</h2>
+        <span id="connection" class="muted">Connecting…</span>
+      </div>
+      <div id="bracket" class="bracket"></div>
+    </section>
+
+    <section class="panel">
+      <div class="section-head"><h2>Team Roster</h2></div>
+      <div id="teams" class="teams"></div>
+    </section>
+
+    <section class="panel standings">
+      <div class="section-head"><h2>Final Standings</h2></div>
+      <div id="standings"></div>
+    </section>
+  </main>
+  <footer>Manolo Fortich National High School • CS2 Tournament</footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

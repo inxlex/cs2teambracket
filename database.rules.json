@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "tournament": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'UGyKbsE6z3WcPWP8vcEaRh7LfkR2'"
+    }
+  }
+}
